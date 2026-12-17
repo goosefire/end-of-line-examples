@@ -1,0 +1,37 @@
+name: default
+description: Default LXD profile
+config: {}
+devices:
+  eth0:
+    name: eth0
+    network: citizenbr0
+    security.mac_filtering: "true"
+    security.port_isolation: "true"
+    type: nic
+  root:
+    path: /
+    pool: default
+    type: disk
+used_by:
+- /1.0/instances/citizen-vm-base
+- /1.0/instances/citizen-vm-observe
+- /1.0/instances/citizen-vm-research
+- /1.0/instances/citizen-vm-fabricate
+- /1.0/instances/citizen-vm-lexicon
+- /1.0/instances/citizen-vm-2048a
+- /1.0/instances/citizen-vm-cfa
+- /1.0/instances/citizen-vm-cfb
+- /1.0/instances/citizen-vm-wordlea
+- /1.0/instances/citizen-vm-contest
+- /1.0/instances/citizen-vm-gambit
+- /1.0/instances/citizen-vm-odds
+- /1.0/instances/citizen-vm-spar
+- /1.0/instances/citizen-vm-herald
+- /1.0/instances/citizen-vm-ledger
+- /1.0/instances/citizen-vm-sieve
+- /1.0/instances/citizen-vm-assay
+- /1.0/instances/citizen-vm-tempo
+- /1.0/instances/citizen-vm-proof
+- /1.0/instances/citizen-vm-rival
+- /1.0/instances/citizen-vm-variation
+project: default

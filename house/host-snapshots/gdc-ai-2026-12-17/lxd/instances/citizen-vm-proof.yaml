@@ -1,0 +1,27 @@
+architecture: x86_64
+config:
+  image.architecture: amd64
+  image.description: ubuntu 24.04 LTS amd64 (release) (20260801)
+  image.label: release
+  image.os: ubuntu
+  image.release: noble
+  image.serial: "20260801"
+  image.type: disk1.img
+  image.version: "24.04"
+  limits.cpu: "1"
+  limits.memory: 1GiB
+  volatile.base_image: e934afab20c76870416bd1a5203a084d3a9b7c5a6699256f0afedb6ad6dc7759
+  volatile.bus.mode: persistent
+  volatile.cloud-init.instance-id: e71769c7-c41b-4da5-87bc-95ac5ba4af6d
+  volatile.eth0.bus: "4"
+  volatile.eth0.hwaddr: 00:16:3e:7f:07:24
+  volatile.last_state.power: STOPPED
+  volatile.uuid: 1da918ad-97bd-4639-b240-9c3a5dea4881
+  volatile.uuid.generation: 1da918ad-97bd-4639-b240-9c3a5dea4881
+  volatile.vsock_id: "1609155235"
+devices: {}
+ephemeral: false
+profiles:
+- default
+stateful: false
+description: ""

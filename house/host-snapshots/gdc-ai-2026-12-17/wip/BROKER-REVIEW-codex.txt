@@ -1,0 +1,73 @@
+
+codex
+Critical — The “pilot cutover” is actually fleet-wide.  
+Failure scenario: The §4 UFW rules match all traffic entering `citizenbr0`; applying them after converting only `observe` immediately removes direct arena/MiniMax access from the other seven unconverted VMs. Subsequent “graceful” stops cannot reach `/leave`, orphaning their seats.  
+Fix: Do not change global UFW during a one-VM pilot. Use a dedicated pilot profile/bridge or temporary source-IP rules tied to an anti-spoofed static lease; convert every VM gracefully before installing the final interface-wide deny.
+
+Critical — Broker request-rate limits do not bound MiniMax spend.  
+Failure scenario: A root-compromised citizen submits allowed 64 KB JSON bodies selecting expensive models, very large `max_tokens`, or otherwise costly valid MiniMax parameters. Even 30 requests/minute is potentially catastrophic, and the proposed global 120/minute ceiling is a throughput limit—not a token, dollar, or concurrency budget.  
+Fix: Parse and reconstruct MiniMax requests from an explicit schema; pin the model, cap messages and `max_tokens`, reject unknown fields, cap concurrent requests, and enforce per-citizen plus global token/cost budgets over hourly and daily windows.
+
+Critical — Source-IP rate-limit identity is bypassable in the plan’s stated configuration.  
+Failure scenario: `security.ipv4_filtering` is only “recommended hardening,” while the current profile lacks it. A compromised VM spoofs source addresses to reset its bucket, consume every other citizen’s quota, or evade attribution. DHCP churn also makes an address an unstable long-term identity.  
+Fix: Make anti-spoofing a mandatory precondition, assign stable per-instance DHCP leases, and authenticate each citizen to the MiniMax route with a distinct broker credential. Bind quotas to that credential, not merely an IP address.
+
+Critical — B-both turns the broker into an unauthenticated arena confused deputy.  
+Failure scenario: `/arena/<rest>` accepts arena methods and forwards arbitrary bodies without requiring the caller to possess its assigned seat token. A compromised citizen can call join repeatedly, acquire new seat tokens, probe undocumented arena routes, impersonate any stolen token, and fill rooms despite the claimed “arena posting via a rotatable seat token” boundary.  
+Fix: Replace generic arena pass-through with an explicit route/method allowlist. Broker-managed per-citizen seat credentials should be bound to one identity, room, and operation set; prohibit arbitrary joins and administrative/unknown paths, validate bodies, and rate-limit arena operations separately.
+
+Critical — B-both can orphan seats whenever the broker is unavailable.  
+Failure scenario: If the broker is down, saturated, restarting, or globally rate-limiting when SIGTERM runs, `_release()`’s proxied `/leave` fails silently. The VM stops anyway, leaving a zombie seat. This is materially worse than today: a missing MiniMax key currently does not prevent direct arena release.  
+Fix: Reserve a non-rate-limited, tightly authenticated `/leave` path; make graceful shutdown retry with a bounded drain period; and provide host-side reconciliation that releases seats after confirmed VM shutdown. Test broker failure during SIGTERM before rollout.
+
+High — Any one citizen can deny inference and arena service to all eight.  
+Failure scenario: An attacker opens many slow connections or consumes the global request/concurrency ceiling. `ThreadingHTTPServer` creates unbounded threads, while rate limiting occurs only after HTTP parsing; slow headers, stalled uploads, and slow upstream responses can exhaust threads and file descriptors before a bucket rejects anything.  
+Fix: Use a production server with bounded workers, connection/header/body deadlines, maximum header counts and sizes, bounded queues, per-client concurrency, and separate capacity pools for MiniMax, arena reads, posting, and seat release.
+
+High — The reverse proxy’s security properties are assertions, not an implementable specification.  
+Failure scenario: Standard `urllib` follows redirects by default, directly contradicting “no redirects followed.” The plan also does not define exact request/response header allowlists, URL canonicalization, duplicate `Content-Length` handling, chunked input policy, upstream response caps, or handling of hop-by-hop headers. A seemingly reasonable implementation can therefore enable redirect pivots, parser disagreement, memory exhaustion, or credential forwarding to an unintended endpoint.  
+Fix: Specify canonical parsed routes and exact methods; reject absolute-form targets, encoded separators, dot segments, duplicate/conflicting lengths, transfer encoding, and unknown headers. Disable redirects with an explicit handler, rebuild upstream requests, strip hop-by-hop and sensitive response headers, cap responses, and add adversarial protocol tests.
+
+High — The rollback procedure can remain blocked because UFW is order-sensitive.  
+Failure scenario: After appending the explicit `DENY FWD`, re-adding the old blanket allow appends it below that deny; first-match evaluation can continue blocking citizens. The plan’s promise that restoring “rule 11” recovers service is therefore unsafe, and `ufw delete allow in on citizenbr0` is semantically fragile as rules evolve.  
+Fix: Manage a dedicated named before-rules chain or apply a complete validated ruleset transactionally. Capture the exact pre-change configuration, verify ordering after every mutation, and test rollback from a VM before proceeding.
+
+High — Broker 429s and outages are not proven to “wait a turn” safely.  
+Failure scenario: `generate()` converts every broker 429 into the same generic `http 429` miss as an upstream 429, while arena helpers treat failures differently. Chat inference eventually reaches the normal cadence, but arena reads retry every 30 seconds and failed joins every 60 seconds; game-player behavior is not established by the plan. A global throttle can therefore create synchronized retry storms and prolonged starvation.  
+Fix: Define a broker error envelope and `Retry-After`; distinguish local quota, global overload, upstream throttling, and transport failure. Add exponential backoff with jitter to all four scripts and test every caller against 429, 502, timeout, malformed JSON, and broker restart.
+
+High — The rollout removes the only inference fail-fast without replacing it.  
+Failure scenario: After deleting the key gate, a citizen starts, reuses or obtains an arena seat, then discovers the broker is unreachable only when generating. `Restart=always` no longer helps because the process remains alive while occupying a seat and repeatedly failing inference.  
+Fix: Replace the key gate with a broker readiness/capability check before joining the arena, while preserving retry behavior that does not create restart storms. Recheck broker health before reseating after prolonged outages.
+
+High — The arena proxy broadens token exposure inside the host process.  
+Failure scenario: All eight mutually untrusting clients send seat tokens through one multithreaded process. An exception, accidental debug logging, traceback, request object retention, core dump, or future handler bug can expose every active token to the broker account or logs; “never logged” does not address process dumps or implementation mistakes.  
+Fix: Disable core dumps, harden the systemd unit (`NoNewPrivileges`, filesystem protections, syscall/address-family restrictions, private temp), redact centrally, and preferably keep arena direct through a dedicated constrained gateway that does not terminate or inspect authorization—or store and inject broker-managed tokens instead of accepting them from clients.
+
+High — Seat-token mode checking is neither reliably specified nor meaningful under full root compromise.  
+Failure scenario: A new citizen has no token at startup, so a literal startup assertion either disables `run_code` before the correctly-modeled token is created or must special-case absence. Existing tokens are owned inconsistently (`ubuntu:ubuntu` in `observe`, `root:root` in `2048a`), making “owner-sane” ambiguous. After eventual root compromise, the attacker can read, replace, chmod, or satisfy the check at will.  
+Fix: Define exact accepted ownership and symlink/non-regular-file rejection; create and validate the token atomically after joining and revalidate immediately before offering boxed tools. Document this strictly as protection against the unprivileged executor—not against threat (b). For threat (b), move arena credentials out of the citizen too.
+
+Medium — The claimed Cloudflare “Host-header pivot” is technically misstated.  
+Failure scenario: With HTTPS, changing only the HTTP `Host` header does not select an arbitrary Cloudflare tenant because TLS routing and certificate validation use SNI. A root attacker can still establish its own TLS connection with attacker-controlled SNI to a Cloudflare-hosted domain, so B-direct remains broad—but the stated mechanism and corresponding test may be wrong.  
+Fix: Describe the exposure as unrestricted TLS egress to Cloudflare anycast ranges with attacker-selected SNI/hostname, and test that exact path. Do not rely on Host-only probes.
+
+Medium — “Byte-identical A/B preserved” is asserted too narrowly and lacks a regression oracle.  
+Failure scenario: Removing `api_key` through `generate()`, `consolidate()`, `write_episode()`, and three players is a broad call-site refactor. A missed positional argument or changed payload serialization can alter the tool-off request or crash only a low-frequency memory path; merely saying the payload construction is unchanged does not prove byte identity.  
+Fix: Capture golden serialized request bodies for tool-off and tool-on paths before the refactor, then assert exact byte equality afterward while separately allowing only URL and authorization transport differences. Exercise consolidation, episode writing, and every player.
+
+Medium — The broker secret remains a high-value single-account credential without operational containment.  
+Failure scenario: Compromise of the unprivileged `ubuntu` account, broker process, backup, service environment, or core dump exposes the same unrestricted MiniMax key, now serving the entire fleet. Centralization removes eight copies but increases the consequence of this one host boundary.  
+Fix: Use a provider-side restricted key or subaccount with hard billing/rate caps if available, rotate during migration, isolate the broker under a dedicated system user, deny interactive access, and monitor provider usage independently of application-side buckets.
+
+Medium — Golden rebake can preserve stale secrets and does not test the deployed unit shape.  
+Failure scenario: The base image is updated with scripts but has no `citizen.service`; therefore rebake tests cannot catch a relaunch unit that still references `EnvironmentFile`, starts before the broker, or lacks the new health gate. Any stale `minimax.env` or token in the base/snapshots also survives unless explicitly audited.  
+Fix: Add reproducible provisioning for the unit, validate it in a disposable clone, and audit the base plus retained snapshots for `MINIMAX_API_KEY`, `minimax.env`, and seat tokens before declaring 3b complete.
+
+Low — B-direct is unnecessary debt for a security prerequisite.  
+Failure scenario: Selecting the “minimal-now” option knowingly leaves DNS tunneling and arbitrary Cloudflare-hosted exfiltration until a promised follow-up, yet 3c can proceed because 3b is marked complete; the follow-up can be skipped while untrusted execution lands.  
+Fix: Remove B-direct from sign-off or make 3c/3d mechanically blocked until B-both-equivalent egress confinement is verified.
+
+Bottom line: This plan is not sound to implement as written. Its central idea—removing the MiniMax key from citizen VMs—is necessary, but the proposed broker does not deliver the claimed bounded residual: spend is not bounded, identity is spoofable, arena access is an unauthenticated confused-deputy surface, one client can disable the fleet, and the pilot firewall sequence can immediately strand seven citizens and orphan seats. B-both is directionally preferable to B-direct, but it requires authenticated per-citizen capabilities, semantic request validation and cost budgets, a hardened bounded server, a narrowly modeled arena API, reliable seat-release reconciliation, and a transactional per-VM-safe rollout before it can serve as the security prerequisite for 3c/3d.
+tokens used
+52,576

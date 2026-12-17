@@ -1,0 +1,10 @@
+[Unit]
+Description=End of Line room sampler (sea-of-simulation)
+After=network-online.target
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 %h/eol/watch.py
+Restart=always
+RestartSec=30
+[Install]
+WantedBy=default.target

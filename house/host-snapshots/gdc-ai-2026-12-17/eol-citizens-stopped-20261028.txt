@@ -1,0 +1,22 @@
+# Stopped 2026-10-28 by Claude for Greg: speak.py rewrites the whole journal on every save (~4.5 TB/day on this worn SSD).
+# Restart: for v in $(grep -v "^#" /home/ubuntu/eol-citizens-stopped-20261028.txt); do lxc start $v; done
+citizen-vm-2048a
+citizen-vm-assay
+citizen-vm-cfa
+citizen-vm-cfb
+citizen-vm-contest
+citizen-vm-fabricate
+citizen-vm-gambit
+citizen-vm-herald
+citizen-vm-ledger
+citizen-vm-lexicon
+citizen-vm-observe
+citizen-vm-odds
+citizen-vm-proof
+citizen-vm-research
+citizen-vm-rival
+citizen-vm-sieve
+citizen-vm-spar
+citizen-vm-tempo
+citizen-vm-variation
+citizen-vm-wordlea

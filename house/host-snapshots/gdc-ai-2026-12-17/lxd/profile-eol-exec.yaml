@@ -1,0 +1,10 @@
+name: eol-exec
+description: ""
+config: {}
+devices:
+  root:
+    path: /
+    pool: default
+    type: disk
+used_by: []
+project: default
