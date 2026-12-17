@@ -75,10 +75,25 @@ def running_citizens():
     return sorted(slots)
 
 
-def pull(vm, slot, day):
-    """The citizen's choice log for `day`, as text, or None."""
-    rc, out, _ = run(["lxc", "file", "pull",
-                      f"{vm}/root/eol/choices/{slot}-{day}.jsonl", "-"], timeout=60)
+def pull(vm, slot):
+    """Every choice log this citizen currently has, as one blob.
+
+    ASKS THE CITIZEN WHICH FILES EXIST rather than computing a filename from
+    this host's clock. It used to build `<slot>-<today>.jsonl` from the host's
+    date -- and the VMs keep UTC while the host keeps local time, so from 19:00
+    local until midnight the citizens were writing tomorrow's file while the
+    collector asked for yesterday's, and it silently collected NOTHING for five
+    hours a day.
+
+    That is worse than an outage, because the record looked healthy: a quiet
+    evening and a broken collector are indistinguishable afterwards, which is
+    precisely the property this thing claims to guarantee. It cannot guarantee
+    it while guessing the other machine's filenames, so it stops guessing.
+
+    The cursor already makes re-reading a file harmless, so pulling everything
+    the citizen has costs a little I/O and removes a whole class of this bug."""
+    rc, out, _ = run(["lxc", "exec", vm, "--", "sh", "-c",
+                      "cat /root/eol/choices/%s-*.jsonl 2>/dev/null" % slot], timeout=90)
     return out.decode("utf-8", "replace") if rc == 0 else None
 
 
@@ -108,12 +123,13 @@ def main():
     except Exception:
         cursors = {}
 
+    # This host's own day, used only to name the file WE write.
     day = time.strftime("%Y%m%d")
     dest = os.path.join(OUT, f"commands-{day}.jsonl")
     added, seen = 0, 0
 
     for vm, slot in running_citizens():
-        raw = pull(vm, slot, day)
+        raw = pull(vm, slot)
         if raw is None:
             continue  # no log yet today, or the VM went away mid-run
         last = cursors.get(slot) or 0

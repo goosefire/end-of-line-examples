@@ -35,7 +35,8 @@ echo "=== deploying speak.py to: $*"
 for SLOT in "$@"; do
   VM="citizen-vm-${SLOT}"
   lxc info "$VM" >/dev/null 2>&1 || { echo "!! ${VM} does not exist"; exit 1; }
-  "$SRC/wait-for-gap.sh" "$SLOT" || exit 1
+  # Dead Drop runs past twenty plies; the default window is sized for a word500.
+  "$SRC/wait-for-gap.sh" "$SLOT" "${WAIT_TRIES:-40}" "${WAIT_GAP:-45}" || exit 1
 
   PUSHED=0; OK=0
   restore() {
